@@ -1,0 +1,265 @@
+{% extends "base.html" %}
+{% block title %}Log Task — Task Tracker{% endblock %}
+{% block body %}
+<div class="max-w-lg mx-auto px-4 pt-5 pb-4">
+  {% include "partials/nav_pills.html" %}
+
+  <!-- Feedback Toast -->
+  <div id="toast-box" class="mb-3 min-h-[28px]"></div>
+
+  <!-- Optional AI Quick-Input Panel -->
+  {% if ai_ready %}
+    <div id="ai-panel" class="hidden mb-4 bg-indigo-50/70 border border-indigo-200 rounded-2xl p-3.5">
+      <label for="ai-prompt" class="block text-xs font-semibold text-indigo-950 mb-1.5">
+        Quick voice or text parse
+      </label>
+      <div class="flex gap-2">
+        <input id="ai-prompt" type="text" placeholder="e.g. Blocked on mango box dieline, due Friday"
+               class="flex-1 bg-white border border-indigo-200 rounded-xl px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/25 focus:border-indigo-500" />
+        <button type="button" onclick="runAiFill()"
+                class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-sm shrink-0 transition">
+          Parse
+        </button>
+      </div>
+      <p id="ai-status" class="text-[11px] text-indigo-700/80 mt-1.5"></p>
+    </div>
+  {% endif %}
+
+  <!-- Modern Single-Card Expense-Style Task Input -->
+  <form id="task-form"
+        hx-post="/tasks"
+        hx-target="#toast-box"
+        hx-swap="innerHTML"
+        hx-disinherit="*">
+
+    <div class="bg-white border border-zinc-200/90 rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.04),0_12px_32px_-12px_rgba(15,23,42,0.08)] overflow-hidden">
+      <!-- Task Title (Auto-expanding multi-line wrap, safe paste) -->
+      <div class="p-4 sm:p-5 border-b border-zinc-100">
+        <label for="task-title" class="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">
+          Task <span class="text-rose-500">*</span>
+        </label>
+        <textarea id="task-title" name="title" rows="1" required autocomplete="off" autofocus
+                  placeholder="What needs to get done?"
+                  oninput="resizeTaskTitle(this)"
+                  onpaste="setTimeout(() => resizeTaskTitle(this), 0)"
+                  {% if perms.feature_duplicate_search %}
+                    hx-get="/api/duplicates"
+                    hx-trigger="input changed delay:250ms, paste delay:250ms"
+                    hx-target="#dup-results"
+                    hx-swap="innerHTML"
+                    hx-include="this"
+                    hx-sync="this:replace"
+                  {% endif %}
+                  class="w-full min-h-[2rem] max-h-60 text-base font-medium text-zinc-900 placeholder:text-zinc-400 bg-transparent focus:outline-none resize-none overflow-y-auto break-words leading-snug"></textarea>
+        <div id="dup-results"></div>
+      </div>
+
+      <!-- Compact Grid Fields -->
+      <div class="p-4 sm:p-5 space-y-3.5 bg-zinc-50/40">
+        <!-- Due Date & Status -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="task-due" class="flex items-center justify-between text-xs font-medium text-zinc-600 mb-1">
+              <span>Due Date <span class="text-rose-500">*</span></span>
+              <span class="text-[10px] text-zinc-400 font-normal">Locks on save</span>
+            </label>
+            <input id="task-due" name="due_date" type="date" required autocomplete="off"
+                   class="w-full bg-white text-zinc-900 text-sm rounded-xl px-3 py-2 border border-zinc-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition" />
+          </div>
+
+          <div>
+            <label for="task-status" class="block text-xs font-medium text-zinc-600 mb-1">
+              Status <span class="text-rose-500">*</span>
+            </label>
+            <select id="task-status" name="status" required autocomplete="off"
+                    class="w-full bg-white text-zinc-900 text-sm rounded-xl px-3 py-2 border border-zinc-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition">
+              <option value="todo" selected>To Do</option>
+              <option value="in_progress">In Progress</option>
+              <option value="blocked">Blocked (needs note)</option>
+              <option value="ready_for_review">Ready for Review</option>
+              {% if perms.can_approve_done %}
+                <option value="done">Done</option>
+              {% endif %}
+            </select>
+          </div>
+        </div>
+
+        <!-- LOB & Sub-LOB (cascading via HTMX) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="task-lob" class="block text-xs font-medium text-zinc-600 mb-1">
+              LOB <span class="text-rose-500">*</span>
+            </label>
+            <select id="task-lob" name="lob_id" {% if lobs %}required{% endif %} autocomplete="off"
+                    hx-get="/partials/sub-lobs"
+                    hx-trigger="change"
+                    hx-target="#task-sub-lob"
+                    hx-swap="innerHTML"
+                    hx-include="#task-lob"
+                    class="w-full bg-white text-zinc-900 text-sm rounded-xl px-3 py-2 border border-zinc-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition">
+              <option value="">Select LOB...</option>
+              {% for l in lobs %}
+                <option value="{{ l.id }}">{{ l.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div>
+            <label for="task-sub-lob" class="block text-xs font-medium text-zinc-600 mb-1">Sub-LOB</label>
+            <select id="task-sub-lob" name="sub_lob_id"
+                    class="w-full bg-white text-zinc-800 text-sm rounded-xl px-3 py-2 border border-zinc-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition">
+              <option value="">Select a LOB first...</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Owner (defaults to logged-in user) -->
+        <div>
+          <label for="task-owner" class="block text-xs font-medium text-zinc-600 mb-1">Owner</label>
+          {% if perms.can_assign_others %}
+            <select id="task-owner" name="owner_id" autocomplete="off"
+                    class="w-full bg-white text-zinc-900 text-sm rounded-xl px-3 py-2 border border-zinc-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition">
+              {% for u in users %}
+                <option value="{{ u.id }}" {% if u.id == user.id %}selected{% endif %}>{{ u.display_name }}</option>
+              {% endfor %}
+            </select>
+          {% else %}
+            <div class="w-full bg-zinc-100/80 text-zinc-700 text-sm rounded-xl px-3 py-2 border border-zinc-200/80">
+              {{ user.display_name }}
+            </div>
+          {% endif %}
+        </div>
+
+        <!-- Note & URL Link -->
+        <div class="space-y-2">
+          <label for="task-note" class="block text-xs font-medium text-zinc-600">Note &amp; Link</label>
+          <input id="task-note" name="note" type="text" placeholder="Optional note or blocker context..."
+                 class="w-full bg-white text-zinc-900 placeholder:text-zinc-400 text-sm rounded-xl px-3 py-2 border border-zinc-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition" />
+          <input id="task-link" name="link_url" type="url" placeholder="Optional Drive / Figma / Shopify URL..."
+                 class="w-full bg-white text-zinc-900 placeholder:text-zinc-400 text-xs rounded-xl px-3 py-2 border border-zinc-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition" />
+        </div>
+
+        <!-- Dynamic Quick-Add Custom Fields -->
+        {% if custom_fields %}
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            {% for f in custom_fields %}
+              <div>
+                <label class="block text-xs font-medium text-zinc-600 mb-1">{{ f.label }}</label>
+                {% if f.field_type == 'dropdown' %}
+                  <select name="cf_{{ f.key }}"
+                          class="w-full bg-white text-zinc-900 text-sm rounded-xl px-3 py-2 border border-zinc-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
+                    <option value="">Select {{ f.label }}</option>
+                    {% for opt in f.options %}
+                      <option value="{{ opt }}">{{ opt }}</option>
+                    {% endfor %}
+                  </select>
+                {% elif f.field_type == 'checkbox' %}
+                  <label class="inline-flex items-center gap-2 text-xs text-zinc-700 mt-1.5">
+                    <input type="checkbox" name="cf_{{ f.key }}" value="yes" class="h-4 w-4 accent-indigo-600 rounded" />
+                    Yes
+                  </label>
+                {% else %}
+                  <input type="{{ 'url' if f.field_type == 'url' else 'text' }}" name="cf_{{ f.key }}"
+                         class="w-full bg-white text-zinc-900 text-sm rounded-xl px-3 py-2 border border-zinc-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
+                {% endif %}
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+
+        <!-- Collapsible Shared Subtasks -->
+        {% if perms.can_assign_others %}
+          <div class="pt-1">
+            <button type="button"
+                    hx-get="/partials/subtask-row"
+                    hx-target="#subtasks-list"
+                    hx-swap="beforeend"
+                    class="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-700 transition">
+              <span>+ Split into multi-person subtasks</span>
+            </button>
+            <div id="subtasks-list" class="mt-2 space-y-2"></div>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Clean 1-row form actions -->
+    <div class="mt-3.5 flex gap-2.5">
+      <button type="submit"
+              class="flex-1 bg-zinc-900 hover:bg-zinc-800 text-white font-semibold py-3 rounded-xl text-sm shadow-sm transition">
+        Create Task
+      </button>
+
+      {% if ai_ready %}
+        <button type="button" onclick="document.getElementById('ai-panel').classList.toggle('hidden')"
+                class="px-5 bg-white hover:bg-indigo-50 border border-zinc-200 text-indigo-600 font-semibold py-3 rounded-xl text-sm shadow-2xs transition">
+          AI Fill
+        </button>
+      {% else %}
+        <button type="button" onclick="resetTaskForm()"
+                class="px-5 bg-white hover:bg-zinc-100 border border-zinc-200 text-zinc-600 font-semibold py-3 rounded-xl text-sm shadow-2xs transition">
+          Clear
+        </button>
+      {% endif %}
+    </div>
+  </form>
+</div>
+
+<script>
+function resizeTaskTitle(el) {
+  if (!el) return;
+  el.style.height = "auto";
+  el.style.height = el.scrollHeight + "px";
+}
+
+function resetTaskForm() {
+  const form = document.getElementById("task-form");
+  if (form) form.reset();
+  const titleEl = document.getElementById("task-title");
+  if (titleEl) titleEl.style.height = "auto";
+  const dupEl = document.getElementById("dup-results");
+  if (dupEl) dupEl.innerHTML = "";
+  const subEl = document.getElementById("subtasks-list");
+  if (subEl) subEl.innerHTML = "";
+  const subLob = document.getElementById("task-sub-lob");
+  if (subLob) subLob.innerHTML = '<option value="">Select a LOB first...</option>';
+  const ownerEl = document.getElementById("task-owner");
+  if (ownerEl) ownerEl.value = "{{ user.id }}";
+}
+
+document.body.addEventListener("taskCreated", resetTaskForm);
+</script>
+
+{% if ai_ready %}
+<script>
+async function runAiFill() {
+  const text = document.getElementById("ai-prompt").value.trim();
+  const statusEl = document.getElementById("ai-status");
+  if (!text) return;
+  statusEl.textContent = "Parsing...";
+  try {
+    const res = await fetch("/api/ai-fill", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text })
+    });
+    const data = await res.json();
+    if (!res.ok) { statusEl.textContent = data.error || "Parse failed."; return; }
+    if (data.title) {
+      const el = document.getElementById("task-title");
+      el.value = data.title;
+      resizeTaskTitle(el);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    if (data.due_date) document.getElementById("task-due").value = data.due_date;
+    if (data.status) document.getElementById("task-status").value = data.status;
+    if (data.note) document.getElementById("task-note").value = data.note;
+    if (data.link_url) document.getElementById("task-link").value = data.link_url;
+    statusEl.textContent = "Fields filled — review and create.";
+  } catch (e) {
+    statusEl.textContent = "Network error.";
+  }
+}
+</script>
+{% endif %}
+{% endblock %}

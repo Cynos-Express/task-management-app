@@ -1,0 +1,330 @@
+{% extends "base.html" %}
+{% block title %}Master — Task Tracker{% endblock %}
+{% block body %}
+<div class="max-w-7xl mx-auto px-4 pt-5 pb-6">
+  {% include "partials/nav_pills.html" %}
+
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+    <div>
+      <h1 class="text-xl font-bold text-zinc-900 tracking-tight">Master Workspace</h1>
+      <p class="text-xs text-zinc-500 mt-0.5">
+        Scope: <span class="font-semibold text-zinc-700 uppercase">{{ scope }}</span>
+        · Edit tasks, sign off reviews, handle late items, or delegate standup notes.
+      </p>
+    </div>
+    <a href="/" class="px-4 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold shadow-sm transition">
+      + New Task
+    </a>
+  </div>
+
+  <!-- Master Sub-Page Tabs -->
+  <div class="inline-flex flex-wrap gap-1 p-1 bg-zinc-200/70 rounded-xl mb-5">
+    <a href="/master?view=all"
+       class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition {% if view == 'all' %}bg-white text-zinc-900 shadow-xs{% else %}text-zinc-600 hover:text-zinc-900{% endif %}">
+      All Tasks
+    </a>
+    <a href="/master?view=approvals"
+       class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition {% if view == 'approvals' %}bg-white text-zinc-900 shadow-xs{% else %}text-zinc-600 hover:text-zinc-900{% endif %}">
+      Needs Approval
+      {% if badge_counts.approvals > 0 %}
+        <span class="px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold tabular-nums">{{ badge_counts.approvals }}</span>
+      {% endif %}
+    </a>
+    <a href="/master?view=late"
+       class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition {% if view == 'late' %}bg-white text-zinc-900 shadow-xs{% else %}text-zinc-600 hover:text-zinc-900{% endif %}">
+      Late &amp; Blocked
+      {% if badge_counts.late > 0 %}
+        <span class="px-1.5 py-0.2 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold tabular-nums">{{ badge_counts.late }}</span>
+      {% endif %}
+    </a>
+    {% if perms.can_assign_others %}
+      <a href="/master?view=standup"
+         class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition {% if view == 'standup' %}bg-white text-indigo-700 shadow-xs{% else %}text-zinc-600 hover:text-zinc-900{% endif %}">
+        Standup Notes
+      </a>
+    {% endif %}
+  </div>
+
+  <div id="master-toast" class="mb-3"></div>
+
+  <!-- SUB-PAGE 4: STANDUP NOTES -> PARSE & DELEGATE -->
+  {% if view == 'standup' %}
+    <div class="max-w-4xl space-y-4">
+      <form hx-post="/master/standup/parse"
+            hx-target="#standup-preview"
+            hx-swap="innerHTML"
+            class="bg-white border border-zinc-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold text-zinc-900">Daily Standup Notes</h2>
+            <p class="text-xs text-zinc-500">
+              Type or paste your meeting notes (e.g. <span class="text-zinc-700">"Maya finish mango packaging by Friday"</span>, <span class="text-zinc-700">"Sam prep 40 FBA cartons, blocked on label ribbon"</span>).
+            </p>
+          </div>
+          {% if ai_ready %}
+            <span class="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-semibold">AI Parsing Active ✨</span>
+          {% else %}
+            <span class="px-2.5 py-1 rounded-full bg-zinc-100 text-zinc-600 text-[11px] font-medium">Smart Rules Parser</span>
+          {% endif %}
+        </div>
+
+        <textarea name="notes" rows="5" required
+                  oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px';"
+                  placeholder="Maya: update hero banner for SKU-402 by Friday&#10;Leo - write TikTok launch hooks, due tomorrow&#10;Sam: prep 40-carton FBA shipment, blocked waiting on box labels"
+                  class="w-full bg-zinc-50/70 border border-zinc-200 rounded-xl p-3.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 resize-none overflow-hidden leading-relaxed"></textarea>
+
+        <div class="flex items-center justify-end gap-2">
+          <button type="submit"
+                  class="px-5 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold shadow-sm transition">
+            Extract &amp; Preview Tasks
+          </button>
+        </div>
+      </form>
+
+      <div id="standup-result"></div>
+      <div id="standup-preview"></div>
+    </div>
+
+  {% else %}
+    <!-- SUB-PAGES 1, 2, 3: ALL TASKS / NEEDS APPROVAL / LATE & BLOCKED -->
+
+    {% if view == 'all' %}
+      <!-- Summary KPI Cards -->
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-4">
+        <a href="/master?view=all" class="bg-white border border-zinc-200/90 hover:border-zinc-300 rounded-2xl p-3.5 shadow-2xs transition">
+          <div class="text-[11px] font-medium text-zinc-500">Shown</div>
+          <div class="text-2xl font-bold text-zinc-900 tabular-nums mt-0.5">{{ summary.total }}</div>
+        </a>
+        <a href="/master?view=late" class="bg-white border border-zinc-200/90 hover:border-rose-300 rounded-2xl p-3.5 shadow-2xs transition">
+          <div class="text-[11px] font-medium text-rose-600">Overdue</div>
+          <div class="text-2xl font-bold text-rose-600 tabular-nums mt-0.5">{{ summary.overdue }}</div>
+        </a>
+        <a href="/master?view=all&flag=blocked" class="bg-white border {% if filters.flag == 'blocked' %}border-rose-400 ring-2 ring-rose-500/15{% else %}border-zinc-200/90 hover:border-rose-300{% endif %} rounded-2xl p-3.5 shadow-2xs transition">
+          <div class="text-[11px] font-medium text-rose-600">Blocked</div>
+          <div class="text-2xl font-bold text-rose-600 tabular-nums mt-0.5">{{ summary.blocked }}</div>
+        </a>
+        <a href="/master?view=approvals" class="bg-white border border-zinc-200/90 hover:border-amber-300 rounded-2xl p-3.5 shadow-2xs transition">
+          <div class="text-[11px] font-medium text-amber-600">Needs Approval</div>
+          <div class="text-2xl font-bold text-amber-600 tabular-nums mt-0.5">{{ summary.review }}</div>
+        </a>
+        <a href="/master?view=all&flag=no_date" class="bg-white border {% if filters.flag == 'no_date' %}border-indigo-400 ring-2 ring-indigo-500/15{% else %}border-zinc-200/90 hover:border-zinc-300{% endif %} rounded-2xl p-3.5 shadow-2xs transition">
+          <div class="text-[11px] font-medium text-zinc-500">No Date Set</div>
+          <div class="text-2xl font-bold text-zinc-800 tabular-nums mt-0.5">{{ summary.no_date }}</div>
+        </a>
+      </div>
+
+      <!-- Filter Bar -->
+      <form method="get" action="/master" class="bg-white border border-zinc-200/90 rounded-2xl p-3 mb-5 grid grid-cols-2 sm:grid-cols-7 gap-2 shadow-2xs">
+        <input type="hidden" name="view" value="all" />
+        <input type="text" name="q" value="{{ filters.q }}" placeholder="Search title..."
+               class="bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2 text-xs text-zinc-900 placeholder:text-zinc-400 focus:bg-white focus:outline-none focus:border-indigo-500" />
+        <select name="owner_id" class="bg-zinc-50 border border-zinc-200 rounded-xl px-2.5 py-2 text-xs text-zinc-800">
+          <option value="">All Owners</option>
+          {% for u in users_list %}
+            <option value="{{ u.id }}" {% if filters.owner_id == (u.id|string) %}selected{% endif %}>{{ u.display_name }}</option>
+          {% endfor %}
+        </select>
+        <select name="group_id" class="bg-zinc-50 border border-zinc-200 rounded-xl px-2.5 py-2 text-xs text-zinc-800">
+          <option value="">All Groups</option>
+          {% for g in groups_list %}
+            <option value="{{ g.id }}" {% if filters.group_id == (g.id|string) %}selected{% endif %}>{{ g.name }}</option>
+          {% endfor %}
+        </select>
+        <select name="lob_id" class="bg-zinc-50 border border-zinc-200 rounded-xl px-2.5 py-2 text-xs text-zinc-800">
+          <option value="">All LOBs</option>
+          {% for l in lobs_list %}
+            <option value="{{ l.id }}" {% if filters.lob_id == (l.id|string) %}selected{% endif %}>{{ l.name }}</option>
+          {% endfor %}
+        </select>
+        <select name="status" class="bg-zinc-50 border border-zinc-200 rounded-xl px-2.5 py-2 text-xs text-zinc-800">
+          <option value="">All Statuses</option>
+          {% for st in STATUS_ORDER %}
+            <option value="{{ st }}" {% if filters.status == st %}selected{% endif %}>{{ STATUS_LABELS[st] }}</option>
+          {% endfor %}
+        </select>
+        <select name="flag" class="bg-zinc-50 border border-zinc-200 rounded-xl px-2.5 py-2 text-xs text-zinc-800">
+          <option value="">Any Flag</option>
+          <option value="overdue" {% if filters.flag == 'overdue' %}selected{% endif %}>Overdue</option>
+          <option value="blocked" {% if filters.flag == 'blocked' %}selected{% endif %}>Blocked</option>
+          <option value="review" {% if filters.flag == 'review' %}selected{% endif %}>Ready for Review</option>
+          <option value="no_date" {% if filters.flag == 'no_date' %}selected{% endif %}>No Date Set</option>
+          <option value="extended" {% if filters.flag == 'extended' %}selected{% endif %}>Extended Deadlines</option>
+          <option value="shared" {% if filters.flag == 'shared' %}selected{% endif %}>Shared Parent Only</option>
+        </select>
+        <div class="flex gap-1.5">
+          <button type="submit" class="flex-1 bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold rounded-xl py-2 transition">
+            Filter
+          </button>
+          <a href="/master?view=all" class="px-3 flex items-center bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-xs font-medium rounded-xl transition">
+            Reset
+          </a>
+        </div>
+      </form>
+    {% elif view == 'approvals' %}
+      <div class="mb-4 bg-amber-50/70 border border-amber-200/80 rounded-2xl px-4 py-3 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+        <span>Tasks submitted as <strong>Ready for Review</strong> waiting for your sign-off. Approve Done or kick back with a note.</span>
+        <span class="font-bold tabular-nums">{{ tasks | length }} pending</span>
+      </div>
+    {% elif view == 'late' %}
+      <div class="mb-4 bg-rose-50/70 border border-rose-200/80 rounded-2xl px-4 py-3 text-xs text-rose-900 flex flex-wrap items-center justify-between gap-2">
+        <span>Overdue deadlines and Blocked tasks sorted by severity. Edit dates or reassign below.</span>
+        <span class="font-bold tabular-nums">{{ tasks | length }} needing attention</span>
+      </div>
+    {% endif %}
+
+    <!-- Tasks List -->
+    <div class="space-y-3">
+      {% if not tasks %}
+        <div class="bg-white border border-zinc-200/80 rounded-2xl p-10 text-center text-sm text-zinc-500">
+          {% if view == 'approvals' %}
+            Nothing waiting for your approval right now ✓
+          {% elif view == 'late' %}
+            No late or blocked tasks right now ✓
+          {% else %}
+            No tasks match your current filters.
+          {% endif %}
+        </div>
+      {% endif %}
+
+      {% for t in tasks %}
+        {% set kids = subtasks_by_parent.get(t.id, []) %}
+        <div class="bg-white rounded-2xl border border-zinc-200/90 {% if t.is_overdue or t.status == 'blocked' %}border-l-4 border-l-rose-500{% elif t.status == 'ready_for_review' %}border-l-4 border-l-amber-400{% endif %} p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              {% if t.parent_title %}
+                <p class="text-[11px] text-indigo-600 font-medium mb-1">↳ Under: {{ t.parent_title }}</p>
+              {% endif %}
+              <div class="flex flex-wrap items-center gap-2">
+                <h3 class="text-sm font-semibold text-zinc-900 break-words">{{ t.title }}</h3>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold {{ STATUS_BADGE_CLASSES[t.status] }}">
+                  {{ STATUS_LABELS[t.status] }}
+                </span>
+                <span class="text-xs text-zinc-700 font-medium">{{ t.owner_name }}</span>
+                <span class="text-[11px] text-zinc-500 bg-zinc-100 px-2 py-0.5 rounded-full">{{ t.owner_group }}</span>
+                {% if t.lob_name %}
+                  <span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-600/15 text-[11px] font-medium">
+                    {{ t.lob_name }}{% if t.sub_lob_name %} / {{ t.sub_lob_name }}{% endif %}
+                  </span>
+                {% endif %}
+                {% if t.is_overdue %}
+                  <span class="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/20 text-[10px] font-bold tabular-nums">
+                    {{ t.days_late }}d late
+                  </span>
+                {% elif t.was_extended %}
+                  <span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20 text-[10px] font-medium tabular-nums">
+                    Orig: {{ t.original_due_date }}
+                  </span>
+                {% endif %}
+              </div>
+              {% if t.note %}
+                <p class="text-xs text-zinc-600 mt-1.5">{{ t.note | plain_note }}</p>
+              {% endif %}
+              <div class="flex flex-wrap items-center gap-2 mt-2 text-[11px] text-zinc-500">
+                {% if t.current_due_date %}
+                  <span class="tabular-nums font-medium text-zinc-600">Due {{ t.current_due_date }}</span>
+                {% else %}
+                  <span class="text-zinc-400">No due date</span>
+                {% endif %}
+                {% if t.submitted_for_review_at and t.status == 'ready_for_review' %}
+                  <span>· Submitted {{ t.submitted_for_review_at[:10] }}</span>
+                {% endif %}
+                {% if t.link_url %}
+                  <a href="{{ t.link_url }}" target="_blank" rel="noopener noreferrer" class="text-indigo-600 hover:underline font-medium">Link ↗</a>
+                {% endif %}
+                {% for f in fields %}
+                  {% if t.custom_fields.get(f.key) %}
+                    <span class="bg-zinc-100 rounded-md px-2 py-0.5 text-zinc-700">
+                      {{ f.label }}: {{ t.custom_fields.get(f.key) }}
+                    </span>
+                  {% endif %}
+                {% endfor %}
+                {% if t.deadline_history %}
+                  <span class="text-amber-700 font-medium">
+                    · {{ t.deadline_history | length }} date change{{ 's' if (t.deadline_history|length)!=1 else '' }}
+                  </span>
+                {% endif %}
+              </div>
+            </div>
+
+            <!-- Quick Actions -->
+            <div class="flex flex-col sm:items-end gap-2 shrink-0">
+              {% if t.status == 'ready_for_review' and perms.can_approve_done %}
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <form hx-post="/tasks/{{ t.id }}/status" hx-target="#master-toast" hx-swap="innerHTML">
+                    <input type="hidden" name="status" value="done" />
+                    <button type="submit" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold shadow-2xs transition">
+                      Approve Done ✓
+                    </button>
+                  </form>
+                  <form hx-post="/tasks/{{ t.id }}/status" hx-target="#master-toast" hx-swap="innerHTML" class="flex items-center gap-1">
+                    <input type="hidden" name="status" value="in_progress" />
+                    {% if view == 'approvals' %}
+                      <input type="text" name="note" value="{{ t.note }}" placeholder="Kick-back note..."
+                             class="w-32 bg-zinc-50 border border-zinc-200 rounded-xl px-2 py-1.5 text-[11px] text-zinc-800 placeholder:text-zinc-400" />
+                    {% endif %}
+                    <button type="submit" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-[11px] font-semibold transition">
+                      Kick Back
+                    </button>
+                  </form>
+                </div>
+              {% endif %}
+
+              {% if perms.can_edit_locked_dates and view == 'late' %}
+                <form hx-post="/tasks/{{ t.id }}/due-date" hx-target="#master-toast" hx-swap="innerHTML" class="flex flex-wrap items-center gap-1.5">
+                  <input type="date" name="due_date" value="{{ t.current_due_date or '' }}"
+                         class="bg-zinc-50 border border-zinc-200 rounded-xl px-2.5 py-1.5 text-[11px] text-zinc-800" />
+                  <input type="text" name="reason" placeholder="Extension reason..."
+                         class="w-32 bg-zinc-50 border border-zinc-200 rounded-xl px-2.5 py-1.5 text-[11px] text-zinc-800 placeholder:text-zinc-400" />
+                  <button type="submit" class="px-3 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-[11px] font-semibold text-white transition">
+                    Push Date
+                  </button>
+                </form>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- Full Inline Task Editor -->
+          {% with item=t %}
+            {% include "partials/master_task_edit.html" %}
+          {% endwith %}
+
+          <!-- Subtasks under this parent (in All Tasks view) -->
+          {% if kids %}
+            <div class="mt-3.5 pl-4 border-l-2 border-zinc-200 space-y-2">
+              {% for s in kids %}
+                <div class="bg-zinc-50/90 border {% if s.is_overdue %}border-rose-200{% else %}border-zinc-200/80{% endif %} rounded-xl px-3.5 py-2.5 text-xs">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="min-w-0">
+                      <span class="font-semibold text-zinc-900">{{ s.title }}</span>
+                      <span class="text-zinc-500 ml-1.5 font-medium">{{ s.owner_name }}</span>
+                      <span class="ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold {{ STATUS_BADGE_CLASSES[s.status] }}">
+                        {{ STATUS_LABELS[s.status] }}
+                      </span>
+                      {% if s.is_overdue %}
+                        <span class="ml-1 text-[10px] text-rose-600 font-bold tabular-nums">{{ s.days_late }}d late</span>
+                      {% endif %}
+                      {% if s.note %}<div class="text-[11px] text-zinc-500 mt-0.5">{{ s.note | plain_note }}</div>{% endif %}
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      {% if s.status == 'ready_for_review' and perms.can_approve_done %}
+                        <form hx-post="/tasks/{{ s.id }}/status" hx-target="#master-toast" hx-swap="innerHTML">
+                          <input type="hidden" name="status" value="done" />
+                          <button type="submit" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[10px] font-semibold text-white">✓ Done</button>
+                        </form>
+                      {% endif %}
+                      <span class="text-[11px] text-zinc-500 tabular-nums">{{ s.current_due_date or 'No date' }}</span>
+                    </div>
+                  </div>
+                  {% with item=s %}
+                    {% include "partials/master_task_edit.html" %}
+                  {% endwith %}
+                </div>
+              {% endfor %}
+            </div>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,279 @@
+<div class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-zinc-950/40 backdrop-blur-xs p-0 sm:p-4"
+     onclick="if(event.target===this) this.remove()">
+  <div class="w-full sm:max-w-xl bg-white rounded-t-3xl sm:rounded-2xl border border-zinc-200 shadow-2xl max-h-[90vh] overflow-y-auto p-5">
+    <!-- Header -->
+    <div class="flex items-start justify-between gap-3 pb-3 mb-4 border-b border-zinc-100">
+      <div class="min-w-0">
+        {% if t.parent_title %}
+          <p class="text-[11px] text-indigo-600 font-medium mb-1">
+            ↳ Shared Parent: {{ t.parent_title }}
+          </p>
+        {% endif %}
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold {{ STATUS_BADGE_CLASSES[t.status] }}">
+            {{ STATUS_LABELS[t.status] }}
+          </span>
+          {% if t.is_overdue %}
+            <span class="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/20 text-[10px] font-bold tabular-nums">
+              {{ t.days_late }}d overdue
+            </span>
+          {% elif t.was_extended %}
+            <span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20 text-[10px] font-medium tabular-nums">
+              Extended (orig {{ t.original_due_date }})
+            </span>
+          {% endif %}
+        </div>
+      </div>
+
+      <button type="button" onclick="this.closest('.fixed').remove()"
+              class="px-3 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-xs text-zinc-700 font-semibold shrink-0 transition">
+        Close
+      </button>
+    </div>
+
+    <!-- Modal Toast -->
+    <div id="modal-toast" class="mb-3"></div>
+
+    <!-- Unified Full-Card Editor -->
+    <form id="modal-task-form-{{ t.id }}"
+          hx-post="/workload/tasks/{{ t.id }}/save"
+          hx-target="#modal-toast"
+          hx-swap="innerHTML"
+          hx-disinherit="*"
+          onsubmit="syncRichNote('{{ t.id }}')"
+          class="space-y-4">
+      <input type="hidden" name="has_custom_fields" value="1" />
+
+      <!-- Task Title (wrapping multi-line) -->
+      <div>
+        <label class="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-1">
+          Task <span class="text-rose-500">*</span>
+        </label>
+        <textarea name="title" rows="2" required
+                  oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px';"
+                  class="w-full bg-zinc-50/70 border border-zinc-200 rounded-xl px-3 py-2 text-sm font-semibold text-zinc-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 resize-none overflow-y-auto break-words">{{ t.title }}</textarea>
+      </div>
+
+      <!-- Status & Due Date -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-medium text-zinc-600 mb-1">Status <span class="text-rose-500">*</span></label>
+          <select name="status" required
+                  class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2 text-xs text-zinc-900 focus:bg-white focus:outline-none focus:border-indigo-500">
+            <option value="todo" {% if t.status == 'todo' %}selected{% endif %}>To Do</option>
+            <option value="in_progress" {% if t.status == 'in_progress' %}selected{% endif %}>In Progress</option>
+            <option value="blocked" {% if t.status == 'blocked' %}selected{% endif %}>Blocked (needs note)</option>
+            <option value="ready_for_review" {% if t.status == 'ready_for_review' %}selected{% endif %}>Ready for Review</option>
+            {% if perms.can_approve_done %}
+              <option value="done" {% if t.status == 'done' %}selected{% endif %}>Done</option>
+            {% endif %}
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-zinc-600 mb-1">
+            Due Date {% if t.current_due_date and not perms.can_edit_locked_dates %}(Locked){% endif %}
+          </label>
+          {% if t.current_due_date and not perms.can_edit_locked_dates %}
+            <input type="hidden" name="due_date" value="{{ t.current_due_date }}" />
+            <div class="w-full bg-zinc-100 border border-zinc-200 rounded-xl px-3 py-2 text-xs font-medium tabular-nums {% if t.is_overdue %}text-rose-700{% else %}text-zinc-700{% endif %}">
+              🔒 {{ t.current_due_date }}
+            </div>
+          {% else %}
+            <input type="date" name="due_date" value="{{ t.current_due_date or '' }}"
+                   class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2 text-xs text-zinc-900 focus:bg-white focus:outline-none focus:border-indigo-500" />
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- LOB & Sub-LOB -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-medium text-zinc-600 mb-1">LOB <span class="text-rose-500">*</span></label>
+          <select name="lob_id" {% if lobs_list %}required{% endif %}
+                  hx-get="/partials/sub-lobs"
+                  hx-trigger="change"
+                  hx-target="#modal-sub-lob-{{ t.id }}"
+                  hx-swap="innerHTML"
+                  hx-include="this"
+                  class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2 text-xs text-zinc-900 focus:bg-white focus:outline-none focus:border-indigo-500">
+            <option value="">Select LOB...</option>
+            {% for l in lobs_list %}
+              <option value="{{ l.id }}" {% if t.lob_id == l.id %}selected{% endif %}>{{ l.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-zinc-600 mb-1">Sub-LOB</label>
+          <select id="modal-sub-lob-{{ t.id }}" name="sub_lob_id"
+                  class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2 text-xs text-zinc-900 focus:bg-white focus:outline-none focus:border-indigo-500">
+            <option value="">Optional</option>
+            {% for s in subs_by_lob.get(t.lob_id, []) %}
+              <option value="{{ s.id }}" {% if t.sub_lob_id == s.id %}selected{% endif %}>{{ s.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <!-- Owner (if allowed to reassign) -->
+      {% if perms.can_assign_others %}
+        <div>
+          <label class="block text-xs font-medium text-zinc-600 mb-1">Owner</label>
+          <select name="owner_id"
+                  class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2 text-xs text-zinc-900 focus:bg-white focus:outline-none focus:border-indigo-500">
+            {% for u in users_list %}
+              <option value="{{ u.id }}" {% if u.id == t.owner_id %}selected{% endif %}>{{ u.display_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      {% endif %}
+
+      <!-- Dynamic Custom Fields -->
+      {% if fields %}
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {% for f in fields %}
+            {% set cf_val = t.custom_fields.get(f.key, '') %}
+            <div>
+              <label class="block text-xs font-medium text-zinc-600 mb-1">{{ f.label }}</label>
+              {% if f.field_type == 'dropdown' %}
+                <select name="cf_{{ f.key }}"
+                        class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2 text-xs text-zinc-900 focus:bg-white focus:outline-none focus:border-indigo-500">
+                  <option value="">None</option>
+                  {% for opt in f.options %}
+                    <option value="{{ opt }}" {% if cf_val == opt %}selected{% endif %}>{{ opt }}</option>
+                  {% endfor %}
+                </select>
+              {% elif f.field_type == 'checkbox' %}
+                <label class="inline-flex items-center gap-2 text-xs text-zinc-700 mt-1.5">
+                  <input type="checkbox" name="cf_{{ f.key }}" value="yes" {% if cf_val %}checked{% endif %}
+                         class="h-4 w-4 accent-indigo-600 rounded" />
+                  Yes
+                </label>
+              {% else %}
+                <input type="{{ 'url' if f.field_type == 'url' else 'text' }}" name="cf_{{ f.key }}" value="{{ cf_val }}"
+                       class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2 text-xs text-zinc-900 focus:bg-white focus:outline-none focus:border-indigo-500" />
+              {% endif %}
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+      <!-- Link URL -->
+      <div>
+        <div class="flex items-center justify-between mb-1">
+          <label class="text-xs font-medium text-zinc-600">Link URL</label>
+          {% if t.link_url %}
+            <a href="{{ t.link_url }}" target="_blank" rel="noopener noreferrer"
+               class="text-[11px] font-semibold text-indigo-600 hover:underline">
+              Open Link ↗
+            </a>
+          {% endif %}
+        </div>
+        <input type="url" name="link_url" value="{{ t.link_url }}" placeholder="https://..."
+               class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2 text-xs text-zinc-900 focus:bg-white focus:outline-none focus:border-indigo-500" />
+      </div>
+
+      <!-- Rich Notes Editor (Word-doc style toolbar: Bold, Italic, Underline, Strike, Heading, Bullets, Numbered) -->
+      <div>
+        <label class="block text-xs font-medium text-zinc-600 mb-1.5">Notes</label>
+        <div class="border border-zinc-200 rounded-xl overflow-hidden bg-white focus-within:ring-2 focus-within:ring-indigo-500/20 focus-within:border-indigo-500 transition">
+          <!-- Formatting Toolbar -->
+          <div class="flex flex-wrap items-center gap-1 px-2 py-1.5 bg-zinc-50 border-b border-zinc-200/80">
+            <button type="button" onmousedown="event.preventDefault(); fmtRichNote('{{ t.id }}', 'bold')" title="Bold (Ctrl+B)"
+                    class="px-2 py-1 rounded-md hover:bg-zinc-200/80 text-xs font-bold text-zinc-700">B</button>
+            <button type="button" onmousedown="event.preventDefault(); fmtRichNote('{{ t.id }}', 'italic')" title="Italic (Ctrl+I)"
+                    class="px-2 py-1 rounded-md hover:bg-zinc-200/80 text-xs italic font-serif text-zinc-700">I</button>
+            <button type="button" onmousedown="event.preventDefault(); fmtRichNote('{{ t.id }}', 'underline')" title="Underline (Ctrl+U)"
+                    class="px-2 py-1 rounded-md hover:bg-zinc-200/80 text-xs underline text-zinc-700">U</button>
+            <button type="button" onmousedown="event.preventDefault(); fmtRichNote('{{ t.id }}', 'strikeThrough')" title="Strikethrough"
+                    class="px-2 py-1 rounded-md hover:bg-zinc-200/80 text-xs line-through text-zinc-700">S</button>
+            <span class="w-px h-4 bg-zinc-200 mx-0.5"></span>
+            <button type="button" onmousedown="event.preventDefault(); fmtRichBlock('{{ t.id }}', 'H3')" title="Heading"
+                    class="px-2 py-1 rounded-md hover:bg-zinc-200/80 text-xs font-semibold text-zinc-700">H</button>
+            <button type="button" onmousedown="event.preventDefault(); fmtRichNote('{{ t.id }}', 'insertUnorderedList')" title="Bullet List"
+                    class="px-2 py-1 rounded-md hover:bg-zinc-200/80 text-xs font-medium text-zinc-700">• List</button>
+            <button type="button" onmousedown="event.preventDefault(); fmtRichNote('{{ t.id }}', 'insertOrderedList')" title="Numbered List"
+                    class="px-2 py-1 rounded-md hover:bg-zinc-200/80 text-xs font-medium text-zinc-700">1. List</button>
+            <span class="w-px h-4 bg-zinc-200 mx-0.5"></span>
+            <button type="button" onmousedown="event.preventDefault(); fmtRichNote('{{ t.id }}', 'removeFormat')" title="Clear Formatting"
+                    class="px-2 py-1 rounded-md hover:bg-zinc-200/80 text-[11px] text-zinc-500">Clear</button>
+          </div>
+
+          <!-- Contenteditable Document Area -->
+          <div id="rich-editor-{{ t.id }}"
+               contenteditable="true"
+               data-placeholder="Add notes, bullet points, checklists, or blocker details..."
+               oninput="syncRichNote('{{ t.id }}')"
+               onblur="syncRichNote('{{ t.id }}')"
+               class="rich-notes min-h-[120px] max-h-64 overflow-y-auto px-3.5 py-2.5 text-sm text-zinc-800 leading-relaxed focus:outline-none">{{ t.note | safe }}</div>
+        </div>
+        <input type="hidden" id="rich-note-input-{{ t.id }}" name="note" value="{{ t.note | e }}" />
+      </div>
+
+      <!-- Save Button -->
+      <div class="flex items-center justify-end gap-2 pt-2 border-t border-zinc-100">
+        <button type="button" onclick="this.closest('.fixed').remove()"
+                class="px-4 py-2.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-xs font-semibold text-zinc-700 transition">
+          Cancel
+        </button>
+        <button type="submit" onmousedown="syncRichNote('{{ t.id }}')"
+                class="px-5 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-xs font-semibold text-white shadow-sm transition">
+          Save Changes
+        </button>
+      </div>
+    </form>
+
+    <!-- Shared Parent Sibling Subtasks -->
+    {% if t.siblings %}
+      <div class="mt-4 bg-zinc-50/90 border border-zinc-200/80 rounded-xl p-3">
+        <p class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-2">
+          Other steps under this shared task
+        </p>
+        <div class="space-y-1.5">
+          {% for s in t.siblings %}
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="min-w-0">
+                <span class="text-zinc-800 font-medium">{{ s.title }}</span>
+                <span class="text-zinc-400">· {{ s.owner_name }}</span>
+                {% if s.note %}<span class="text-zinc-500">— {{ s.note | plain_note }}</span>{% endif %}
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                {% if s.current_due_date %}
+                  <span class="text-[11px] text-zinc-400 tabular-nums">Due {{ s.current_due_date }}</span>
+                {% endif %}
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold {{ STATUS_BADGE_CLASSES[s.status] }}">
+                  {{ STATUS_LABELS[s.status] }}
+                </span>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+<script>
+function syncRichNote(id) {
+  const ed = document.getElementById("rich-editor-" + id);
+  const inp = document.getElementById("rich-note-input-" + id);
+  if (ed && inp) inp.value = ed.innerHTML;
+}
+function fmtRichNote(id, cmd) {
+  const ed = document.getElementById("rich-editor-" + id);
+  if (!ed) return;
+  ed.focus();
+  document.execCommand(cmd, false, null);
+  syncRichNote(id);
+}
+function fmtRichBlock(id, tag) {
+  const ed = document.getElementById("rich-editor-" + id);
+  if (!ed) return;
+  ed.focus();
+  const cur = document.queryCommandValue("formatBlock");
+  document.execCommand("formatBlock", false, cur && cur.toUpperCase() === tag ? "P" : tag);
+  syncRichNote(id);
+}
+syncRichNote("{{ t.id }}");
+</script>

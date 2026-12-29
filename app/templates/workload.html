@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}My Tasks — Task Tracker{% endblock %}
+{% block body %}
+<div class="max-w-3xl mx-auto px-4 pt-5 pb-6">
+  {% include "partials/nav_pills.html" %}
+
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+    <div>
+      <h1 class="text-xl font-bold text-zinc-900 tracking-tight">My Tasks</h1>
+      <p class="text-xs text-zinc-500 mt-0.5">Tap any task to view details, update status, or lock a due date.</p>
+    </div>
+    <a href="/" class="px-4 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold shadow-sm transition">
+      + New Task
+    </a>
+  </div>
+
+  <!-- Feedback toast & Pop-up modal container -->
+  <div id="workload-toast" class="mb-3"></div>
+  <div id="task-modal-container"></div>
+
+  {% set sections = [
+    ("overdue", "Overdue", "bg-rose-500", "text-rose-700"),
+    ("due_today", "Due Today", "bg-amber-500", "text-amber-700"),
+    ("upcoming", "Upcoming", "bg-indigo-500", "text-zinc-700"),
+    ("no_date", "No Date Set", "bg-zinc-400", "text-zinc-600"),
+    ("ready_for_review", "Ready for Review", "bg-amber-400", "text-amber-700"),
+    ("completed", "Completed", "bg-emerald-500", "text-emerald-700"),
+  ] %}
+
+  {% set total_count = (groups.overdue|length) + (groups.due_today|length) + (groups.upcoming|length) + (groups.no_date|length) + (groups.ready_for_review|length) + (groups.completed|length) %}
+  {% if total_count == 0 %}
+    <div class="bg-white border border-zinc-200/80 rounded-2xl p-10 text-center shadow-2xs">
+      <p class="text-sm font-medium text-zinc-700">You have no tasks assigned yet.</p>
+      <a href="/" class="inline-block mt-2.5 text-xs text-indigo-600 hover:text-indigo-700 font-semibold">Log your first task →</a>
+    </div>
+  {% else %}
+    <div class="space-y-5">
+      {% for key, heading, dot_cls, title_cls in sections %}
+        {% set items = groups[key] %}
+        {% if items %}
+          <section>
+            <div class="flex items-center gap-2 mb-2">
+              <span class="w-2 h-2 rounded-full {{ dot_cls }}"></span>
+              <h2 class="text-xs font-bold uppercase tracking-wider {{ title_cls }}">{{ heading }}</h2>
+              <span class="px-2 py-0.5 rounded-full bg-zinc-200/70 text-zinc-700 text-[10px] font-semibold tabular-nums">
+                {{ items | length }}
+              </span>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-zinc-200/90 divide-y divide-zinc-100 overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+              {% for t in items %}
+                <div class="flex items-center justify-between gap-3 px-4 py-3 hover:bg-zinc-50/80 transition">
+                  <button type="button"
+                          hx-get="/partials/workload-task/{{ t.id }}"
+                          hx-target="#task-modal-container"
+                          hx-swap="innerHTML"
+                          class="flex-1 min-w-0 text-left py-0.5 group">
+                    <span class="text-sm font-medium {% if key == 'completed' %}text-zinc-400 line-through{% else %}text-zinc-900 group-hover:text-indigo-600{% endif %} break-words transition">
+                      {{ t.title }}
+                    </span>
+                  </button>
+
+                  <div class="shrink-0 flex items-center gap-2">
+                    {% if key != 'completed' %}
+                      {% if t.status == 'ready_for_review' and not perms.can_approve_done %}
+                        <span class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 text-[11px] font-semibold">
+                          In Review
+                        </span>
+                      {% else %}
+                        <form hx-post="/tasks/{{ t.id }}/status"
+                              hx-target="#workload-toast"
+                              hx-swap="innerHTML">
+                          <input type="hidden" name="status" value="{{ 'done' if perms.can_approve_done else 'ready_for_review' }}" />
+                          <button type="submit"
+                                  title="{{ 'Mark Done' if perms.can_approve_done else 'Submit as Ready for Review' }}"
+                                  class="px-3 py-1.5 rounded-lg bg-zinc-100 hover:bg-emerald-600 text-zinc-700 hover:text-white text-xs font-semibold transition">
+                            ✓ Done
+                          </button>
+                        </form>
+                      {% endif %}
+                    {% endif %}
+                    <button type="button"
+                            hx-get="/partials/workload-task/{{ t.id }}"
+                            hx-target="#task-modal-container"
+                            hx-swap="innerHTML"
+                            aria-label="Open task details"
+                            class="p-1 text-zinc-300 hover:text-zinc-600 transition">
+                      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+          </section>
+        {% endif %}
+      {% endfor %}
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

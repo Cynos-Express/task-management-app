@@ -1,0 +1,181 @@
+{% extends "base.html" %}
+{% block title %}Founder Digest — Task Tracker{% endblock %}
+{% block body %}
+<div class="max-w-4xl mx-auto px-4 pt-5 pb-6">
+  {% include "partials/nav_pills.html" %}
+
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+    <div>
+      <h1 class="text-xl font-bold text-zinc-900 tracking-tight">Founder Summary</h1>
+      <p class="text-xs text-zinc-500 mt-0.5">Just what got done today and what people are working on—zero extra clutter.</p>
+    </div>
+  </div>
+
+  {% if msg %}
+    <div class="mb-3 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2.5">{{ msg }}</div>
+  {% endif %}
+  {% if err %}
+    <div class="mb-3 text-xs font-medium text-rose-800 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2.5">{{ err }}</div>
+  {% endif %}
+
+  <div id="digest-toast" class="mb-3"></div>
+
+  <!-- Compact Top Controls + Collapsible Customize -->
+  <form id="digest-config-form"
+        hx-post="/digest/preview"
+        hx-trigger="change"
+        hx-target="#digest-preview-container"
+        hx-swap="innerHTML"
+        class="bg-white border border-zinc-200/90 rounded-2xl p-4 mb-4 shadow-2xs space-y-3">
+    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+      <div class="sm:col-span-3">
+        <label class="block text-xs font-medium text-zinc-600 mb-1">Date</label>
+        <input type="date" name="report_date" value="{{ digest.target_date }}"
+               class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2 text-xs text-zinc-900" />
+      </div>
+      <div class="sm:col-span-4">
+        <label class="block text-xs font-medium text-zinc-600 mb-1">Founder Email</label>
+        <input type="text" name="recipient_email" value="{{ cfg.recipient_email }}" placeholder="founder@yourcompany.com"
+               class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2 text-xs text-zinc-900 placeholder:text-zinc-400" />
+      </div>
+      <div class="sm:col-span-3">
+        <label class="block text-xs font-medium text-zinc-600 mb-1">Group By</label>
+        <select name="group_by" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-2.5 py-2 text-xs text-zinc-900">
+          <option value="person" {% if cfg.group_by == 'person' %}selected{% endif %}>Person</option>
+          <option value="lob" {% if cfg.group_by == 'lob' %}selected{% endif %}>LOB</option>
+          <option value="section" {% if cfg.group_by == 'section' %}selected{% endif %}>Simple List</option>
+        </select>
+      </div>
+      <div class="sm:col-span-2">
+        <button type="button"
+                hx-post="/digest/config"
+                hx-include="#digest-config-form"
+                hx-target="#digest-toast"
+                hx-swap="innerHTML"
+                class="w-full px-3 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-xs font-semibold transition">
+          Save Defaults
+        </button>
+      </div>
+    </div>
+
+    <details class="pt-2 border-t border-zinc-100">
+      <summary class="text-xs font-medium text-zinc-500 hover:text-zinc-800 cursor-pointer select-none">
+        Customize what's included
+      </summary>
+      <div class="mt-3 space-y-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs font-medium text-zinc-600 mb-1">Subject Template</label>
+            <input type="text" name="subject_template" value="{{ cfg.subject_template }}"
+                   class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-1.5 text-xs text-zinc-900" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-zinc-600 mb-1">Detail Level</label>
+            <select name="format_style" class="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-2.5 py-1.5 text-xs text-zinc-900">
+              <option value="simple" {% if cfg.format_style == 'simple' %}selected{% endif %}>Simple (Recommended)</option>
+              <option value="detailed" {% if cfg.format_style == 'detailed' %}selected{% endif %}>Detailed</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          <label class="flex items-center gap-2 text-xs text-zinc-700"><input type="checkbox" name="include_done" value="1" {% if cfg.include_done %}checked{% endif %} class="h-4 w-4 accent-indigo-600 rounded" /> Done today</label>
+          <label class="flex items-center gap-2 text-xs text-zinc-700"><input type="checkbox" name="include_ready_for_review" value="1" {% if cfg.include_ready_for_review %}checked{% endif %} class="h-4 w-4 accent-indigo-600 rounded" /> Ready for review</label>
+          <label class="flex items-center gap-2 text-xs text-zinc-700"><input type="checkbox" name="include_in_progress" value="1" {% if cfg.include_in_progress %}checked{% endif %} class="h-4 w-4 accent-indigo-600 rounded" /> Working on</label>
+          <label class="flex items-center gap-2 text-xs text-zinc-700"><input type="checkbox" name="include_todo_due_today" value="1" {% if cfg.include_todo_due_today %}checked{% endif %} class="h-4 w-4 accent-indigo-600 rounded" /> To Do due today</label>
+          <label class="flex items-center gap-2 text-xs text-zinc-700"><input type="checkbox" name="include_blocked" value="1" {% if cfg.include_blocked %}checked{% endif %} class="h-4 w-4 accent-indigo-600 rounded" /> Blocked items</label>
+          <label class="flex items-center gap-2 text-xs text-zinc-700"><input type="checkbox" name="include_overdue" value="1" {% if cfg.include_overdue %}checked{% endif %} class="h-4 w-4 accent-indigo-600 rounded" /> Overdue watchlist</label>
+          <label class="flex items-center gap-2 text-xs text-zinc-700"><input type="checkbox" name="show_lob" value="1" {% if cfg.show_lob %}checked{% endif %} class="h-4 w-4 accent-indigo-600 rounded" /> Show LOB</label>
+          <label class="flex items-center gap-2 text-xs text-zinc-700"><input type="checkbox" name="show_due_date" value="1" {% if cfg.show_due_date %}checked{% endif %} class="h-4 w-4 accent-indigo-600 rounded" /> Show due dates</label>
+          <label class="flex items-center gap-2 text-xs text-zinc-700"><input type="checkbox" name="show_notes" value="1" {% if cfg.show_notes %}checked{% endif %} class="h-4 w-4 accent-indigo-600 rounded" /> Show notes/links</label>
+          <label class="flex items-center gap-2 text-xs text-zinc-700"><input type="checkbox" name="exclude_inactive_users" value="1" {% if cfg.exclude_inactive_users %}checked{% endif %} class="h-4 w-4 accent-indigo-600 rounded" /> Hide disabled</label>
+        </div>
+
+        <div class="flex flex-wrap gap-3 pt-1">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[10px] font-bold uppercase text-zinc-400 mr-1">Groups:</span>
+            {% for g in groups_list %}
+              <label class="inline-flex items-center gap-1 text-xs text-zinc-700 bg-zinc-50 border border-zinc-200 rounded-lg px-2 py-1 cursor-pointer">
+                <input type="checkbox" name="include_group_ids" value="{{ g.id }}" {% if g.id in cfg.include_group_ids %}checked{% endif %} class="h-3.5 w-3.5 accent-indigo-600 rounded" />
+                {{ g.name }}
+              </label>
+            {% endfor %}
+          </div>
+          {% if lobs_list %}
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-[10px] font-bold uppercase text-zinc-400 mr-1">LOBs:</span>
+              {% for l in lobs_list %}
+                <label class="inline-flex items-center gap-1 text-xs text-zinc-700 bg-zinc-50 border border-zinc-200 rounded-lg px-2 py-1 cursor-pointer">
+                  <input type="checkbox" name="include_lob_ids" value="{{ l.id }}" {% if l.id in cfg.include_lob_ids %}checked{% endif %} class="h-3.5 w-3.5 accent-indigo-600 rounded" />
+                  {{ l.name }}
+                </label>
+              {% endfor %}
+            </div>
+          {% endif %}
+        </div>
+      </div>
+    </details>
+  </form>
+
+  <!-- Live Digest Output -->
+  <div id="digest-preview-container">
+    {% include "partials/digest_preview.html" %}
+  </div>
+</div>
+
+<script>
+function syncMailtoLink() {
+  const txt = document.getElementById("digest-plain-text");
+  const link = document.getElementById("digest-mailto-link");
+  if (!txt || !link) return;
+  const to = encodeURIComponent(txt.dataset.recipient || "");
+  const subj = encodeURIComponent(txt.dataset.subject || "Team Update");
+  const body = encodeURIComponent(txt.value || "");
+  link.href = `mailto:${to}?subject=${subj}&body=${body}`;
+}
+
+async function copyDigestText(btn) {
+  const txt = document.getElementById("digest-plain-text");
+  if (!txt) return;
+  try {
+    await navigator.clipboard.writeText(txt.value);
+  } catch (e) {
+    txt.select();
+    document.execCommand("copy");
+  }
+  const orig = btn.textContent;
+  btn.textContent = "Copied ✓";
+  setTimeout(() => { btn.textContent = orig; }, 1600);
+}
+
+async function simplifyWithAI(btn) {
+  const form = document.getElementById("digest-config-form");
+  const txt = document.getElementById("digest-plain-text");
+  const statusEl = document.getElementById("ai-digest-status");
+  if (!form || !txt) return;
+  const origLabel = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Simplifying...";
+  if (statusEl) statusEl.textContent = "Generating ultra-simple founder summary with AI...";
+  try {
+    const res = await fetch("/digest/ai-simplify", {
+      method: "POST",
+      body: new FormData(form),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      if (statusEl) statusEl.textContent = data.error || "Could not simplify with AI.";
+      return;
+    }
+    txt.value = data.summary;
+    syncMailtoLink();
+    if (statusEl) statusEl.textContent = "Simplified with AI ✓ — ready to copy or send.";
+  } catch (e) {
+    if (statusEl) statusEl.textContent = "Network error calling AI.";
+  } finally {
+    btn.disabled = false;
+    btn.textContent = origLabel;
+  }
+}
+</script>
+{% endblock %}

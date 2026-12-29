@@ -1,0 +1,95 @@
+<form hx-post="/master/standup/commit"
+      hx-target="#standup-result"
+      hx-swap="innerHTML"
+      class="bg-white border border-zinc-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs space-y-4">
+  <input type="hidden" name="row_count" value="{{ drafts | length }}" />
+
+  <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-zinc-100">
+    <div>
+      <h3 class="text-sm font-bold text-zinc-900">
+        Review &amp; Delegate ({{ drafts | length }} task{{ 's' if (drafts | length) != 1 else '' }})
+      </h3>
+      <p class="text-[11px] text-zinc-500">
+        Parsed via {{ 'AI ✨' if mode == 'ai' else 'smart standup rules' }} · adjust owners, LOBs, or dates before saving.
+      </p>
+    </div>
+    <button type="submit"
+            class="px-4 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold shadow-sm transition">
+      Create &amp; Delegate Selected
+    </button>
+  </div>
+
+  <div class="space-y-3">
+    {% for d in drafts %}
+      {% set idx = loop.index0 %}
+      <div class="bg-zinc-50/80 border border-zinc-200/80 rounded-xl p-3.5 space-y-2.5">
+        <div class="flex items-start gap-2.5">
+          <input type="checkbox" name="include_{{ idx }}" value="1" checked
+                 class="mt-1 h-4 w-4 accent-indigo-600 rounded shrink-0" />
+          <div class="flex-1 grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <div class="sm:col-span-6">
+              <label class="block text-[10px] font-semibold uppercase text-zinc-400 mb-0.5">Task</label>
+              <input type="text" name="title_{{ idx }}" value="{{ d.title }}" required
+                     class="w-full bg-white border border-zinc-200 rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-900" />
+            </div>
+            <div class="sm:col-span-3">
+              <label class="block text-[10px] font-semibold uppercase text-zinc-400 mb-0.5">Owner</label>
+              <select name="owner_id_{{ idx }}" class="w-full bg-white border border-zinc-200 rounded-lg px-2 py-1.5 text-xs text-zinc-900">
+                {% for u in users_list %}
+                  <option value="{{ u.id }}" {% if u.id == d.owner_id %}selected{% endif %}>{{ u.display_name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="sm:col-span-3">
+              <label class="block text-[10px] font-semibold uppercase text-zinc-400 mb-0.5">Due Date</label>
+              <input type="date" name="due_date_{{ idx }}" value="{{ d.due_date }}"
+                     class="w-full bg-white border border-zinc-200 rounded-lg px-2 py-1.5 text-xs text-zinc-900" />
+            </div>
+          </div>
+        </div>
+
+        <div class="pl-6 grid grid-cols-1 sm:grid-cols-12 gap-2">
+          <div class="sm:col-span-3">
+            <label class="block text-[10px] font-semibold uppercase text-zinc-400 mb-0.5">LOB <span class="text-rose-500">*</span></label>
+            <select name="lob_id_{{ idx }}"
+                    hx-get="/partials/sub-lobs"
+                    hx-trigger="change"
+                    hx-target="#standup-sub-{{ idx }}"
+                    hx-swap="innerHTML"
+                    class="w-full bg-white border border-zinc-200 rounded-lg px-2 py-1.5 text-xs text-zinc-900">
+              <option value="">Select LOB...</option>
+              {% for l in lobs_list %}
+                <option value="{{ l.id }}" {% if l.id == d.lob_id %}selected{% endif %}>{{ l.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="sm:col-span-3">
+            <label class="block text-[10px] font-semibold uppercase text-zinc-400 mb-0.5">Sub-LOB</label>
+            <select id="standup-sub-{{ idx }}" name="sub_lob_id_{{ idx }}"
+                    class="w-full bg-white border border-zinc-200 rounded-lg px-2 py-1.5 text-xs text-zinc-900">
+              <option value="">Optional</option>
+              {% for s in subs_by_lob.get(d.lob_id, []) %}
+                <option value="{{ s.id }}" {% if s.id == d.sub_lob_id %}selected{% endif %}>{{ s.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="sm:col-span-3">
+            <label class="block text-[10px] font-semibold uppercase text-zinc-400 mb-0.5">Status</label>
+            <select name="status_{{ idx }}" class="w-full bg-white border border-zinc-200 rounded-lg px-2 py-1.5 text-xs text-zinc-900">
+              <option value="todo" {% if d.status == 'todo' %}selected{% endif %}>To Do</option>
+              <option value="in_progress" {% if d.status == 'in_progress' %}selected{% endif %}>In Progress</option>
+              <option value="blocked" {% if d.status == 'blocked' %}selected{% endif %}>Blocked</option>
+              <option value="ready_for_review" {% if d.status == 'ready_for_review' %}selected{% endif %}>Ready for Review</option>
+            </select>
+          </div>
+          <div class="sm:col-span-3">
+            <label class="block text-[10px] font-semibold uppercase text-zinc-400 mb-0.5">Note</label>
+            <input type="text" name="note_{{ idx }}" value="{{ d.note }}" placeholder="Optional note..."
+                   class="w-full bg-white border border-zinc-200 rounded-lg px-2.5 py-1.5 text-xs text-zinc-900" />
+            <input type="hidden" name="link_url_{{ idx }}" value="{{ d.link_url }}" />
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+</form>

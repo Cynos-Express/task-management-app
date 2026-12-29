@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}Scorecard — Task Tracker{% endblock %}
+{% block body %}
+<div class="max-w-6xl mx-auto px-4 pt-5 pb-6">
+  {% include "partials/nav_pills.html" %}
+
+  <div class="mb-5">
+    <h1 class="text-xl font-bold text-zinc-900 tracking-tight">People &amp; Accountability</h1>
+    <p class="text-xs text-zinc-500 mt-0.5">
+      Metrics track against immutable <code class="bg-zinc-100 px-1 py-0.5 rounded text-zinc-700">original_due_date</code>
+      and freeze on review submission.
+    </p>
+  </div>
+
+  <!-- Company Totals -->
+  <div class="grid grid-cols-2 sm:grid-cols-6 gap-3 mb-5">
+    <div class="bg-white border border-zinc-200/90 rounded-2xl p-3.5 shadow-2xs">
+      <div class="text-[11px] font-medium text-zinc-500">Assigned</div>
+      <div class="text-2xl font-bold text-zinc-900 tabular-nums mt-0.5">{{ totals.assigned }}</div>
+    </div>
+    <div class="bg-white border border-zinc-200/90 rounded-2xl p-3.5 shadow-2xs">
+      <div class="text-[11px] font-medium text-emerald-600">Completed</div>
+      <div class="text-2xl font-bold text-emerald-600 tabular-nums mt-0.5">{{ totals.completed }}</div>
+    </div>
+    <div class="bg-white border border-zinc-200/90 rounded-2xl p-3.5 shadow-2xs">
+      <div class="text-[11px] font-medium text-rose-600">Overdue Now</div>
+      <div class="text-2xl font-bold text-rose-600 tabular-nums mt-0.5">{{ totals.overdue_now }}</div>
+    </div>
+    <div class="bg-white border border-zinc-200/90 rounded-2xl p-3.5 shadow-2xs">
+      <div class="text-[11px] font-medium text-amber-600">Missed Deadlines</div>
+      <div class="text-2xl font-bold text-amber-600 tabular-nums mt-0.5">{{ totals.missed }}</div>
+    </div>
+    <div class="bg-white border border-zinc-200/90 rounded-2xl p-3.5 shadow-2xs">
+      <div class="text-[11px] font-medium text-rose-600">Total Days Late</div>
+      <div class="text-2xl font-bold text-rose-600 tabular-nums mt-0.5">{{ totals.days_late }}</div>
+    </div>
+    <div class="bg-white border border-zinc-200/90 rounded-2xl p-3.5 shadow-2xs">
+      <div class="text-[11px] font-medium text-indigo-600">Extensions</div>
+      <div class="text-2xl font-bold text-indigo-600 tabular-nums mt-0.5">{{ totals.extensions }}</div>
+    </div>
+  </div>
+
+  <!-- Scorecard Table -->
+  <div class="bg-white border border-zinc-200/90 rounded-2xl overflow-x-auto shadow-xs">
+    <table class="w-full text-left border-collapse text-xs">
+      <thead>
+        <tr class="border-b border-zinc-200 bg-zinc-50/80 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+          <th class="px-4 py-3">Person</th>
+          <th class="px-3 py-3 text-center">Group</th>
+          <th class="px-3 py-3 text-center">Total</th>
+          <th class="px-3 py-3 text-center">Active</th>
+          <th class="px-3 py-3 text-center">Review</th>
+          <th class="px-3 py-3 text-center">Done</th>
+          <th class="px-3 py-3 text-center text-rose-600">Missed</th>
+          <th class="px-3 py-3 text-center text-rose-600">Days Late</th>
+          <th class="px-3 py-3 text-center">Avg Late</th>
+          <th class="px-3 py-3 text-center">Ext.</th>
+          <th class="px-3 py-3 text-center">On-Time</th>
+          <th class="px-4 py-3 text-right">View</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-zinc-100 tabular-nums">
+        {% for r in rows %}
+          <tr class="hover:bg-zinc-50/80 transition {% if not r.is_active %}opacity-50{% endif %}">
+            <td class="px-4 py-3 font-semibold text-zinc-900">
+              {{ r.display_name }}
+              {% if not r.is_active %}
+                <span class="ml-1 text-[10px] text-rose-600">(Disabled)</span>
+              {% endif %}
+            </td>
+            <td class="px-3 py-3 text-center text-zinc-500">{{ r.group_name }}</td>
+            <td class="px-3 py-3 text-center font-semibold text-zinc-900">{{ r.total }}</td>
+            <td class="px-3 py-3 text-center text-indigo-600 font-medium">{{ r.active }}</td>
+            <td class="px-3 py-3 text-center text-amber-600 font-medium">{{ r.in_review }}</td>
+            <td class="px-3 py-3 text-center text-emerald-600 font-medium">{{ r.completed }}</td>
+            <td class="px-3 py-3 text-center font-bold {% if r.missed > 0 %}text-rose-600{% else %}text-zinc-300{% endif %}">
+              {{ r.missed }}
+            </td>
+            <td class="px-3 py-3 text-center font-bold {% if r.total_days_late > 0 %}text-rose-600{% else %}text-zinc-300{% endif %}">
+              {{ r.total_days_late }}d
+            </td>
+            <td class="px-3 py-3 text-center text-zinc-600">{{ r.avg_days_late }}d</td>
+            <td class="px-3 py-3 text-center text-indigo-600">{{ r.extensions }}</td>
+            <td class="px-3 py-3 text-center">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold {% if r.on_time_rate >= 85 %}bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20{% elif r.on_time_rate >= 60 %}bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20{% else %}bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/20{% endif %}">
+                {{ r.on_time_rate }}%
+              </span>
+            </td>
+            <td class="px-4 py-3 text-right">
+              <a href="/master?owner_id={{ r.user_id }}" class="text-indigo-600 hover:text-indigo-700 font-semibold">
+                Tasks →
+              </a>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
